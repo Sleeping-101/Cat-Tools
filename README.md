@@ -6,7 +6,7 @@
 
 ## 下载
 
-👉 **[Releases 页面下载](https://github.com/Sleeping-101/Cat-Tools/releases/latest)**（`Cat Tools.zip`，解压后双击 `Cat Tools.exe` 即可使用，无需安装 Python）
+👉 **[Releases 页面下载](https://github.com/Sleeping-101/Cat-Tools/releases/latest)**（`Cat.Tools.zip`，解压后双击 `Cat Tools.exe` 即可使用，无需安装 Python）
 
 > `ffmpeg.exe` 为转码引擎，必须与主程序同目录，请勿删除；`_internal\` 为运行库目录，同样不可删除。
 > PyInstaller 打包程序可能被杀毒软件误报，添加信任即可。
