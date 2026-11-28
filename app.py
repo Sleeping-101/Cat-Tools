@@ -20,7 +20,7 @@ def main():
                 root = tk.Tk()
                 root.withdraw()
                 if rc == 0:
-                    messagebox.showinfo('Cat Tools', '转换全部完成！输出文件在源文件目录（或 -o 指定目录）。')
+                    messagebox.showinfo('Cat Tools', '转换全部完成！输出文件在程序目录的 download 文件夹（或 -o 指定目录）。')
                 else:
                     messagebox.showwarning('Cat Tools', '转换结束，退出码 %d。详情见输出目录同名日志或改用命令行运行。' % rc)
                 root.destroy()

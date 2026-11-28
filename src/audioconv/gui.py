@@ -213,7 +213,8 @@ TIPS = {
     'overwrite': '输出已存在时直接覆盖；关闭时自动改名，如 "歌名 (2).mp3"。',
     'keep_decrypted': '额外保留解密出的原始音频 (flac/ogg 等)，占用更多磁盘空间。',
     'tmp_dir': '解密临时文件目录。留空 = 输出目录，完成后自动删除。',
-    'output_dir': '转换结果保存位置。留空 = 源文件所在目录。',
+    'output_dir': '转换结果保存位置。默认 = 程序目录下的 download 文件夹；'
+                  '清空输入框也会回到该默认值。',
     'theme': '界面主题色，选择后立即生效并记住 (标题栏同步变色)。',
     'animations': '页面切换滑动动效。关闭后更省资源。',
     'bili_input': '粘贴B站视频链接 (bilibili.com/video/… 或 b23.tv 短链)，\n'
@@ -3248,6 +3249,9 @@ class App(tk.Tk):
         t = getattr(self.settings, 'theme', 'violet')
         if t not in THEMES:
             self.settings.theme = DISP_THEME.get(t, 'violet')
+        # 默认输出目录: 程序目录下的 download (未设置或清空时生效)
+        if not getattr(self.settings, 'output_dir', ''):
+            self.settings.output_dir = converter.default_output_dir()
 
     def _save_settings(self):
         try:
@@ -3259,7 +3263,9 @@ class App(tk.Tk):
     def _sync_settings_from_ui(self):
         s = self.settings
         if hasattr(self, 'var_out'):
-            s.output_dir = self.var_out.get().strip()
+            # 清空输入框 = 回到默认 download 目录, 保证每次修改都生效
+            s.output_dir = (self.var_out.get().strip()
+                            or converter.default_output_dir())
         cat = getattr(s, 'category', 'audio')
         if cat == 'video':
             if hasattr(self, 'var_vfmt'):

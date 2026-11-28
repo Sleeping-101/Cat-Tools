@@ -51,7 +51,8 @@ def main(argv=None):
         description='音频格式转换器: 网易云(ncm/uc) 酷狗(kgg/kgm/kgma/vpr) 酷我(kwm) '
                     '虾米(xm) QQ音乐(mflac/mgg/tm/qmc/tkm/bkc...) 通用音频 -> MP3 或原始格式')
     ap.add_argument('inputs', nargs='*', help='输入文件或目录 (目录递归扫描)')
-    ap.add_argument('-o', '--output', default='', help='输出目录 (默认与源文件相同)')
+    ap.add_argument('-o', '--output', default='',
+                    help='输出目录 (默认: 程序目录下的 download 文件夹)')
     ap.add_argument('-b', '--bitrate', default='320k',
                     help='MP3 比特率: 320k/256k/192k/128k 或 "vbr v2" (默认 320k)')
     ap.add_argument('--keep-format', action='store_true',
@@ -82,7 +83,7 @@ def main(argv=None):
         return 2
 
     s = converter.Settings()
-    s.output_dir = args.output
+    s.output_dir = args.output or converter.default_output_dir()
     s.bitrate = args.bitrate
     s.copy_mp3 = not args.no_copy_mp3
     s.output_format = 'keep' if args.keep_format else 'mp3'

@@ -6,4 +6,5 @@ windnd
 imageio-ffmpeg
 pymupdf
 python-docx
+python-pptx
 openpyxl

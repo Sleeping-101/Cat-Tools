@@ -106,6 +106,15 @@ class Settings:
         self.embed_cover = True   # 封面为内置默认行为, 不接受外部关闭
 
 
+def default_output_dir() -> str:
+    """程序默认输出目录: 程序所在目录下的 download 文件夹。
+
+    GUI/CLI 未指定输出目录时使用; 转换时会自动创建该文件夹。
+    """
+    from .ffmpeg_util import app_dir
+    return os.path.join(app_dir(), 'download')
+
+
 def sanitize_filename(name: str) -> str:
     name = _ILLEGAL_RE.sub('_', name).strip('. ')
     return name or 'audio'
