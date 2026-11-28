@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# 构建产物与本地依赖
+build/
+build_inst/
+dist/
+vendor/
+.tmp/
+.tmp2/
+.tmp_inst/
+reference/
+tests/
+uipro/
+
+# 运行时 / 用户数据
+audioconv_settings.json
+*.log
+ffmpeg.exe
+tools/upx.exe

@@ -1,0 +1,9 @@
+# Cat Tools 运行依赖（Python 3.12，Windows）
+numpy
+pycryptodome
+Pillow
+windnd
+imageio-ffmpeg
+pymupdf
+python-docx
+openpyxl
