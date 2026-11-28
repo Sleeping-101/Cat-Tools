@@ -1730,6 +1730,13 @@ class App(tk.Tk):
     def _set_category(self, cat):
         if cat not in CAT_LABEL:
             return
+        # 先把当前面板的输入(输出目录/比特率等)写回设置再重建,
+        # 否则重建会用旧设置初始化输入框, 丢失刚填写的输出目录。
+        # 注意必须在更新 category 之前同步, 才能按旧分类读对变量。
+        try:
+            self._sync_settings_from_ui()
+        except Exception:
+            pass
         self.settings.category = cat
         # 重建右侧选项面板
         try:
@@ -2352,6 +2359,10 @@ class App(tk.Tk):
                 pass
             return
         self.settings.theme = key
+        try:
+            self._sync_settings_from_ui()
+        except Exception:
+            pass
         self._save_settings()
         self._animate_theme(old, key)
 
@@ -2404,6 +2415,10 @@ class App(tk.Tk):
     def _on_anim_change(self):
         self.settings.animations = bool(self.var_anim.get())
         self._anim_enabled = self.settings.animations
+        try:
+            self._sync_settings_from_ui()
+        except Exception:
+            pass
         self._save_settings()
 
     def _rebuild_ui(self):
@@ -3604,6 +3619,12 @@ class App(tk.Tk):
             if not messagebox.askyesno('确认', '转换仍在进行, 确定退出?'):
                 return
             self._cancel.set()
+        # 退出前把界面上的输出目录等输入写回设置,
+        # 否则未点"开始转换"直接退出时输出文件夹不会保存。
+        try:
+            self._sync_settings_from_ui()
+        except Exception:
+            pass
         self._save_settings()
         self.destroy()
 
