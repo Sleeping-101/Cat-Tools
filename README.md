@@ -6,10 +6,10 @@ Windows 多功能格式转换工具箱：自动识别并解密各平台加密音
 
 ## 下载
 
-👉 **[Releases 页面下载](https://github.com/Sleeping-101/Cat-Tools/releases/latest)**（`Cat.Tools.zip`，解压后双击 `Cat Tools.exe` 即可使用，无需安装 Python）
+👉 **[Releases 页面下载](https://github.com/Sleeping-101/Cat-Tools/releases/latest)**（`Cat-Tools-win-x64.exe`，Windows 安装程序，双击运行后按提示安装即可，无需安装 Python）
 
-> `ffmpeg.exe` 为转码引擎，必须与主程序同目录，请勿删除；`_internal\` 为运行库目录，同样不可删除。
-> PyInstaller 打包程序可能被杀毒软件误报，添加信任即可。
+> 安装程序会把主程序、转码引擎 `ffmpeg.exe` 与运行库 `_internal\` 一并安装到同一目录，请勿单独删除其中任何文件。
+> 安装程序与 PyInstaller 打包的主程序可能被杀毒软件误报，添加信任即可。
 
 ## 功能总览
 
