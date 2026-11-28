@@ -1,6 +1,6 @@
 # Cat Tools 🐱
 
-自动识别并解密各平台加密音频（网易云 / 酷狗 / QQ / 酷我 / 虾米），统一转换成 MP3，也可选「保持原始格式」直接输出无损音频。Windows 图形界面 + 命令行双模式，纯离线解密，转换保留原封面与标题 / 艺术家 / 专辑等标签。
+Windows 多功能格式转换工具箱：自动识别并解密各平台加密音频（网易云 / 酷狗 / QQ / 酷我 / 虾米）并转换成 MP3（或保持原始无损格式）；支持视频格式转换与提取音频、图片格式转换、文档格式转换；还能粘贴 B 站视频分享链接，直接下载视频音频并转为 MP3。图形界面 + 命令行双模式，音频解密纯离线，转换保留原封面与标题 / 艺术家 / 专辑等标签。
 
 当前版本：**V2.2.1** · 作者：Sleeping · 许可证：[MIT](LICENSE)
 
@@ -10,6 +10,16 @@
 
 > `ffmpeg.exe` 为转码引擎，必须与主程序同目录，请勿删除；`_internal\` 为运行库目录，同样不可删除。
 > PyInstaller 打包程序可能被杀毒软件误报，添加信任即可。
+
+## 功能总览
+
+左侧分类栏共 **音频 / 视频 / 图片 / 文档 / B站** 五类，按扩展名自动识别：
+
+- 🎵 **音频**：网易云 / 酷狗 / QQ 音乐 / 酷我 / 虾米加密音频解密转换 + 通用音频转码，MP3 或保持原始格式，保留封面与标签。
+- 🎬 **视频**：MP4 / MKV / AVI / MOV / WebM / GIF 等格式互转，支持 M3U8 流，可从视频提取音频为 MP3；高 / 标准 / 小体积三档质量。
+- 🖼️ **图片**：PNG / JPG / WebP / BMP / GIF / TIFF / ICO 互转，压缩质量可调（1–100）。
+- 📄 **文档**：PDF / DOCX / TXT / Markdown / HTML 互转，CSV → XLSX / HTML，XLSX → CSV。
+- 📺 **B站**：粘贴视频分享链接（`bilibili.com/video/BV…` 或 `b23.tv` 短链）或 BV / av 号，自动下载最高码率音频并转 MP3，写入标题与 UP 主标签（需联网）。
 
 ## 支持的格式
 
@@ -24,11 +34,19 @@
 
 完整清单见程序内「格式」页，悬停行首「?」查看该平台全部格式。
 
+### 视频 / 图片 / 文档
+
+| 分类 | 输入 | 输出 |
+| --- | --- | --- |
+| 视频 | `.mp4 .mkv .avi .mov .wmv .flv .webm .m4v .mpg .mpeg .ts .m2ts .3gp .rmvb .rm .vob .f4v`、`.m3u8/.m3u` 流 | MP4 / MKV / AVI / MOV / WebM / GIF / MP3（提取音频） |
+| 图片 | `.png .jpg .jpeg .webp .bmp .gif .tif .tiff .ico` | PNG / JPG / WebP / BMP / GIF / TIFF / ICO |
+| 文档 | `.pdf .docx .txt .md .csv .xlsx .html` | PDF ⇄ DOCX / TXT / MD / HTML；CSV → XLSX / HTML；XLSX → CSV；HTML → TXT / DOCX / MD |
+
 ## 图形界面
 
 1. 双击 `Cat Tools.exe`，默认进入「转换」页。
 2. 点「添加文件」/「添加文件夹」（递归扫描），或直接把文件 / 文件夹拖进窗口任意位置。
-3. 右侧面板选择输出目录（默认 = 程序目录下的 `download` 文件夹，可随时改为其他文件夹，每次修改立即生效）、输出格式（MP3 / 保持原始）、质量（32k~320k 或 VBR）、采样率。
+3. 右侧面板选择输出目录（默认 = 程序目录下的 `download` 文件夹，可随时改为其他文件夹，每次修改立即生效）、输出格式（MP3 / 保持原始）、质量（32k~320k 或 VBR）、采样率。选项随分类变化：视频 / 图片 / 文档 / B站各有对应的输出格式与质量设置。
 4. 点「开始转换」，列表显示状态与进度，下方是日志。也可把文件拖到 exe 图标上转换。
 
 快捷键：`Ctrl+O` 添加文件 / `Ctrl+Shift+O` 添加文件夹 / `Ctrl+Enter` 开始 / `Delete` 移除选中 / `Ctrl+L` 清空 / `Esc` 取消 / `Ctrl+,` 设置 / `Ctrl+1~4` 切页。
@@ -39,6 +57,7 @@
 
 ```bat
 "Cat Tools.exe" 文件1 文件2 目录 ... -o 输出目录 -b 320k
+"Cat Tools.exe" "https://www.bilibili.com/video/BV1xx411c7mD" --category bili
 ```
 
 | 参数 | 说明 |
@@ -46,6 +65,10 @@
 | `-o, --output` | 输出目录（默认: 程序目录下的 `download` 文件夹） |
 | `-b, --bitrate` | `320k / 256k / 192k / 128k / "vbr v0" / "vbr v2"` |
 | `--keep-format` | 保持原始格式输出，不转 MP3 |
+| `--category` | 转换分类：`audio / video / image / document / bili`（默认 `audio`） |
+| `--video-format` | 视频输出格式（默认 `mp4`，可选 `mkv / avi / mov / webm / gif / mp3`） |
+| `--image-format` | 图片输出格式（默认 `png`） |
+| `--doc-format` | 文档输出格式（默认 `pdf`） |
 | `--kgmusic-db` | 指定 KGMusicV3.db 路径 |
 | `--kgg-key` | 指定 kgg.key 密钥文件 |
 | `--cookie` | QQ 音乐 Cookie（musicex 文件需要） |
@@ -58,7 +81,7 @@
 
 - **酷狗 `.kgg`**：需本机密钥库 `C:\Users\<用户名>\AppData\Roaming\KuGou8\KGMusicV3.db`，程序自动读取。提示缺密钥时，先在酷狗客户端完整播放一次该歌曲再转换；也可在「设置 → 密钥」手动指定 `KGMusicV3.db` 或 `kgg.key`。
 - **`.kgm/.kgma/.vpr`、`.ncm/.uc`、`.kwm`、`.xm`**：无需密钥，直接转换。
-- **QQ 音乐**：多数文件密钥内嵌，直接转换；尾部带 musicex 标记的新版文件需在「设置 → 密钥 → QQ 音乐 Cookie」粘贴 VIP 账号 Cookie 在线取密钥（这是唯一的联网环节）。
+- **QQ 音乐**：多数文件密钥内嵌，直接转换；尾部带 musicex 标记的新版文件需在「设置 → 密钥 → QQ 音乐 Cookie」粘贴 VIP 账号 Cookie 在线取密钥（这是少数联网环节之一，另一处是 B 站音频下载）。
 - 网易云 `.uc!`（分块缓存）暂不支持，请用完整的 `.uc` 文件。
 
 ## 封面与标签
@@ -66,6 +89,13 @@
 - 优先保留源音频内嵌封面与标签；缺少时按「歌手 - 歌名」文件名补写。
 - 网易云 `.ncm` 的封面与标签来自文件内元数据，自动嵌入。
 - 酷狗解密音频若无内嵌封面，会按专辑名到本地封面缓存（`%APPDATA%\KuGou8\ImagesCache\AlbumImg`）找回并嵌入。
+
+## B 站视频音频下载
+
+1. 左侧切到「B站」分类，粘贴视频分享链接（`bilibili.com/video/BV…` 或 `b23.tv` 短链），也可以直接输入 BV / av 号。
+2. 点「开始转换」：程序自动获取视频信息，选取最高码率音频流下载并转为 MP3，写入视频标题与 UP 主名称标签。
+3. 命令行：`"Cat Tools.exe" "视频链接或BV号" --category bili`。
+4. 此功能需要联网；请仅下载你有权使用的内容，尊重 UP 主版权。
 
 ## 从源码运行 / 打包
 
@@ -94,4 +124,4 @@ pyinstaller CatTools.spec
 
 ## 免责声明
 
-本项目仅供个人学习研究及处理**自己合法拥有**的音频文件使用，请尊重各平台服务条款与版权法律，勿用于侵权用途。
+本项目仅供个人学习研究及处理**自己合法拥有或有权使用**的音频、视频、图片、文档等内容使用，请尊重各平台服务条款（包括哔哩哔哩）与版权法律，勿用于侵权用途。
