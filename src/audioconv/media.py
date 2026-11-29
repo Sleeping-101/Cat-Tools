@@ -338,7 +338,7 @@ def _install_converter_support():
     except (TypeError, ValueError):
         pass
     for k, v in (('category', 'audio'), ('video_format', 'mp4'),
-                 ('image_format', 'png'), ('doc_format', 'pdf'),
+                 ('image_format', 'png'), ('bili_mode', 'video'),
                  ('video_quality', 'standard'), ('image_quality', 90)):
         if not hasattr(settings_cls, k):
             setattr(settings_cls, k, v)

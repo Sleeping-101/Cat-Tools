@@ -88,7 +88,8 @@ MIN_TAIL_CONTAINER_LEN = 0x20
 
 _MUSICEX_COOKIE_MSG = ('此文件由新版 QQ 音乐客户端加密 (musicex)，文件内没有内嵌密钥。'
                        '请在设置中提供 QQ 音乐 VIP 账号 Cookie 后重试。')
-_STAG_TAIL_MSG = ('检测到 QQ 音乐 STag 尾部变体格式（文件含 STag 但无内嵌密钥，当前版本暂不支持该变体转换）。')
+_STAG_TAIL_MSG = ('此文件为 QQ 音乐 STag 加密格式（文件名常形如 xxx.mgg2.flac / xxx.mflac0.flac），'
+                  '文件内没有内嵌密钥，需联网取密钥。请在设置中粘贴 QQ 音乐 VIP 账号 Cookie 后重试。')
 
 
 class QmcError(Exception):
@@ -177,6 +178,36 @@ def _parse_musicex_tail(tail: bytes, audio_len: int):
             'audio_offset': 0, 'audio_len': audio_len}
 
 
+def _parse_stag_meta(meta: str, audio_len: int):
+    """STag 尾 meta = 'songid,2,media_mid' (无内嵌密钥, 需在线取 ekey)。"""
+    parts = [p.strip() for p in meta.split(',')]
+    song_id = parts[0] if parts else ''
+    media_mid = parts[2] if len(parts) >= 3 else ''
+    if not media_mid:
+        raise QmcError(_STAG_TAIL_MSG)
+    return {'format': 'stag', 'song_id': song_id, 'media_mid': media_mid,
+            'audio_offset': 0, 'audio_len': audio_len}
+
+
+def _parse_stag_tail_buf(buf: bytes, length: int):
+    meta_len = struct.unpack_from('>I', buf, length - 8)[0]
+    if not (0 < meta_len < length - 8):
+        raise QmcError(_STAG_TAIL_MSG)
+    audio_len = length - 8 - meta_len
+    meta = buf[audio_len:length - 8].decode('utf-8', errors='replace')
+    return _parse_stag_meta(meta, audio_len)
+
+
+def _parse_stag_tail_file(f, size: int, tail16: bytes):
+    meta_len = struct.unpack('>I', tail16[len(tail16) - 8:len(tail16) - 4])[0]
+    if not (0 < meta_len < size - 8):
+        raise QmcError(_STAG_TAIL_MSG)
+    audio_len = size - 8 - meta_len
+    f.seek(audio_len)
+    meta = f.read(meta_len).decode('utf-8', errors='replace')
+    return _parse_stag_meta(meta, audio_len)
+
+
 def detect_key(buf: bytes):
     """整块缓冲检测 ekey 布局。返回 dict 或 None (无内嵌 key)。"""
     length = len(buf)
@@ -200,9 +231,9 @@ def detect_key(buf: bytes):
             tail = buf[length - 16 - tail_size:length - 16]
             return _parse_musicex_tail(tail, length - 16 - tail_size)
         raise QmcError(_MUSICEX_COOKIE_MSG)
-    # 3. STag 尾 (无内嵌 key)
+    # 3. STag 尾 (无内嵌 key, 解析 songid/media_mid 供在线取 ekey)
     if tail4 == 'STag' and length >= MIN_TAIL_CONTAINER_LEN:
-        raise QmcError(_STAG_TAIL_MSG)
+        return _parse_stag_tail_buf(buf, length)
     # 4. QTag 尾
     if tail4 == 'QTag':
         meta_len = struct.unpack_from('>I', buf, length - 8)[0]
@@ -252,7 +283,7 @@ def detect_key_file(f, size: int):
             return _parse_musicex_tail(tail, size - 16 - tail_size)
         raise QmcError(_MUSICEX_COOKIE_MSG)
     if tail4 == 'STag' and size >= MIN_TAIL_CONTAINER_LEN:
-        raise QmcError(_STAG_TAIL_MSG)
+        return _parse_stag_tail_file(f, size, tail16)
     if tail4 == 'QTag':
         meta_len = struct.unpack_from('>I', tail16, len(tail16) - 8)[0]
         if 0 < meta_len < size - 8:
@@ -283,6 +314,16 @@ def _extract_uin(cookie: str) -> str:
         if m:
             return re.sub(r'^o0*', '', m.group(1))
     return ''
+
+
+def _api_uin(cookie: str) -> str:
+    """GetEVkey 用的真实登录 uin: 微信登录取 wxuin, 其次 qqmusic_uin/uin。"""
+    for pat in (r'wxuin=o?(\d+)', r'qqmusic_uin=o?(\d+)',
+                r'(?:^|;\s*)uin=o?(\d+)'):
+        m = re.search(pat, cookie)
+        if m:
+            return re.sub(r'^o0*', '', m.group(1))
+    return _extract_uin(cookie)
 
 
 def fetch_ekey_from_api(song_mid: str, file_mid: str, cookie: str,
@@ -333,6 +374,134 @@ def fetch_ekey_from_api(song_mid: str, file_mid: str, cookie: str,
                        % json.dumps((result.get('req_1') or {}).get('data', {}),
                                     ensure_ascii=False)[:300])
     raise QmcError('QQ 音乐 API 响应无效: %s' % json.dumps(result, ensure_ascii=False)[:300])
+
+
+# ---------------------------------------------------------------------------
+# 在线取 ekey (STag 尾部布局: songid + media_mid, 需 QQ 音乐 Cookie)
+# ---------------------------------------------------------------------------
+def _resolve_song_mid(song_id: str, timeout: int = 15):
+    """数字 songid -> 歌曲 mid (fcg_play_single_song.fcg)。失败返回 ''。"""
+    if not song_id or not song_id.isdigit():
+        return ''
+    url = ('https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg'
+           '?songid=%s&format=json' % song_id)
+    req = urllib.request.Request(url, headers={
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0',
+        'Referer': 'https://y.qq.com/'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            j = json.loads(resp.read().decode('utf-8', errors='replace'))
+        data = j.get('data') or []
+        if data:
+            return data[0].get('mid') or ''
+    except Exception:
+        pass
+    return ''
+
+
+def _get_evkey(song_mid: str, filename: str, uin: str, cookie: str,
+               timeout: int = 20):
+    """GetEVkey (music.vkey.GetEVkey / CgiGetEVkey, songtype=1) 取加密流密钥。
+
+    返回 (ekey, purl, sip)。经 Cookie 头鉴权 (无需客户端 authst);
+    该音质非加密/不可用时 ekey/purl 为空。注意必须用 GetEVkey 而非 GetVkey,
+    songtype 必须为 1, filename 必须带 .mgg/.mflac 后缀, songmid 用歌曲 mid。
+    """
+    request_data = {
+        'comm': {'ct': '19', 'cv': '1859', 'uin': uin, 'tmeLoginType': '1'},
+        'req_1': {
+            'module': 'music.vkey.GetEVkey', 'method': 'CgiGetEVkey',
+            'param': {
+                'filename': [filename], 'guid': '10000',
+                'songmid': [song_mid], 'songtype': [1],
+                'uin': uin, 'loginflag': 1, 'platform': '27', 'ctx': 1,
+            },
+        },
+    }
+    req = urllib.request.Request(
+        'https://u.y.qq.com/cgi-bin/musicu.fcg',
+        data=json.dumps(request_data).encode('utf-8'), method='POST',
+        headers={'Content-Type': 'application/json', 'Cookie': cookie,
+                 'User-Agent': 'QQMusic/21', 'Referer': 'https://y.qq.com/'})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        result = json.loads(resp.read().decode('utf-8'))
+    data = (result.get('req_1') or {}).get('data', {}) or {}
+    info = (data.get('midurlinfo') or [{}])[0]
+    return info.get('ekey') or '', info.get('purl') or '', data.get('sip') or []
+
+
+def _download_url(url: str, dest: str, progress_cb=None, timeout: int = 60):
+    req = urllib.request.Request(
+        url, headers={'User-Agent': 'QQMusic/21', 'Referer': 'https://y.qq.com/'})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest, 'wb') as f:
+        total = int(resp.headers.get('Content-Length') or 0)
+        done = 0
+        while True:
+            chunk = resp.read(64 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            if progress_cb:
+                progress_cb(done, total or done)
+
+
+def fetch_stag_audio(song_id: str, media_mid: str, cookie: str, out_path: str,
+                     progress_cb=None, log=None, timeout: int = 30):
+    """STag 文件解密入口 (需 QQ 音乐 VIP Cookie)。
+
+    STag 的密钥与原始下载会话/设备绑定, 本地文件不含密钥, 事后用新 ekey 无法
+    解开旧文件。故改为凭 Cookie 从 QQ 服务器重新拉取最高可用音质的加密流,
+    用随流下发的 ekey 解密写入 out_path, 返回嗅探格式 (ogg/flac/m4a)。
+    """
+    if not cookie:
+        raise QmcError(_STAG_TAIL_MSG)
+    uin = _api_uin(cookie)
+    song_mid = _resolve_song_mid(song_id, timeout) or media_mid
+    # 音质从高到低: 无损 flac -> 320k ogg(O4M0) -> 高品质 ogg -> mp3 -> m4a
+    candidates = [('F000', '.mflac'), ('O4M0', '.mgg'), ('O400', '.mgg'),
+                  ('O600', '.mgg'), ('M800', '.mgg'), ('M500', '.mgg'),
+                  ('C400', '.m4a')]
+    last_err = ''
+    for pre, ext in candidates:
+        fn = pre + media_mid + ext
+        try:
+            ekey, purl, sip = _get_evkey(song_mid, fn, uin, cookie, timeout)
+        except Exception as e:
+            last_err = str(e)
+            continue
+        if not ekey or not purl:
+            continue
+        base = sip[0] if sip else 'http://aqqmusic.tc.qq.com/'
+        if not base.endswith('/'):
+            base += '/'
+        enc = out_path + '.~enc'
+        try:
+            if log:
+                log('从 QQ 音乐服务器拉取音频 (%s 音质)…' % pre)
+            _download_url(base + purl, enc, progress_cb, timeout)
+            derived = qmc_derive_key(ekey)
+            cipher = make_qmc_cipher(derived)
+            esize = os.path.getsize(enc)
+            with open(enc, 'rb') as fin, open(out_path, 'wb') as fout:
+                probe = _stream_decrypt(fin, 0, esize, fout,
+                                        lambda chunk, start: cipher.apply(chunk, start),
+                                        progress_cb)
+            fmt = detect_audio_format(probe)
+            if fmt:
+                return fmt
+            last_err = '解密结果非音频 (%s)' % fn
+        except Exception as e:
+            last_err = str(e)
+        finally:
+            if os.path.isfile(enc):
+                try:
+                    os.remove(enc)
+                except OSError:
+                    pass
+    raise QmcError('QQ 音乐服务器未返回可用音频 (Cookie 可能已过期、非 VIP，'
+                   '或歌曲需更高权限/已下架)。%s'
+                   % (('最近错误: %s' % last_err) if last_err else ''))
 
 
 # ---------------------------------------------------------------------------
@@ -395,21 +564,31 @@ def decode_v1_file(input_path: str, output_path: str, progress_cb=None) -> str:
 
 
 def decode_file(input_path: str, output_path: str, ekey: str = None,
-                qq_cookie: str = None, progress_cb=None) -> str:
+                qq_cookie: str = None, progress_cb=None, log=None) -> str:
     """统一 QMC 解密入口 (um 语义): 内嵌 ekey 优先, 失败/缺失回退 v1 静态掩码。
 
-    返回嗅探到的音频格式。
+    STag 尾 (密钥与下载会话绑定) 改为凭 Cookie 从服务器拉取解密。返回嗅探格式。
     """
     ext = os.path.splitext(input_path)[1].lower()
+    # 复合下载扩展名 (xxx.mgg2.flac): 真实 DRM 扩展名是倒数第二段
+    if ext not in EXT_MAP:
+        inner = os.path.splitext(os.path.splitext(input_path)[0])[1].lower()
+        if inner in EXT_MAP:
+            ext = inner
     hint = EXT_MAP.get(ext, 'mp3')
     size = os.path.getsize(input_path)
+    with open(input_path, 'rb') as fin:
+        detected = detect_key_file(fin, size)   # musicex/STag尾 返回布局或抛 QmcError
+    if detected and detected.get('format') == 'stag':
+        return fetch_stag_audio(detected['song_id'], detected['media_mid'],
+                                qq_cookie, output_path, progress_cb, log)
     with open(input_path, 'rb') as fin, open(output_path, 'wb') as fout:
-        detected = detect_key_file(fin, size)   # musicex/STag尾 会抛 QmcError
         audio_offset = 0
         audio_len = size
         ekey_use = ekey
         if detected:
-            if detected.get('format') == 'musicex':
+            dfmt = detected.get('format')
+            if dfmt == 'musicex':
                 ekey_use = fetch_ekey_from_api(detected['song_mid'], detected['file_mid'],
                                                qq_cookie)
                 if not ekey_use:

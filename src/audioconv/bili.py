@@ -128,7 +128,7 @@ def _buvid() -> str:
 # ---------------------------------------------------------------------------
 # 视频信息 / 选流
 # ---------------------------------------------------------------------------
-def fetch_info(kind, vid):
+def fetch_info(kind, vid, qn=64, fnval=16):
     if kind == 'bvid':
         url = 'https://api.bilibili.com/x/web-interface/view?bvid=' + vid
     else:
@@ -144,7 +144,7 @@ def fetch_info(kind, vid):
         'bvid': d.get('bvid'),
     }
     buvid = _buvid()
-    params = {'bvid': info['bvid'], 'cid': info['cid'], 'qn': 64, 'fnval': 16,
+    params = {'bvid': info['bvid'], 'cid': info['cid'], 'qn': qn, 'fnval': fnval,
               'fourk': 1, 'platform': 'pc', 'web_location': 1550101}
     query = _wbi_sign(params)
     play = _get_json('https://api.bilibili.com/x/player/wbi/playurl?' + query,
@@ -167,6 +167,30 @@ def pick_audio(play):
     if not urls:
         raise BiliError('未找到可用音频流')
     return urls, best.get('bandwidth', 0)
+
+
+def _stream_urls(best):
+    urls = []
+    for u in [best.get('baseUrl')] + list(best.get('backupUrl') or []):
+        if u and u not in urls:
+            urls.append(u)
+    return urls
+
+
+def pick_video(play, max_qn=80):
+    """选 DASH 视频流: 在不超过 max_qn 的清晰度里取最高 (id 优先, 再 bandwidth)。"""
+    try:
+        videos = play['data']['dash']['video']
+    except (KeyError, TypeError):
+        videos = None
+    if not videos:
+        raise BiliError('未找到可用视频流 (可能需要登录或该视频受限)')
+    cand = [v for v in videos if v.get('id', 0) <= max_qn] or videos
+    best = max(cand, key=lambda v: (v.get('id', 0), v.get('bandwidth', 0)))
+    urls = _stream_urls(best)
+    if not urls:
+        raise BiliError('未找到可用视频流')
+    return urls, best
 
 
 def download_stream(urls, dst, progress_cb=None):
@@ -194,7 +218,7 @@ def download_stream(urls, dst, progress_cb=None):
         except Exception as e:  # noqa: BLE001 - 逐 CDN 重试
             last_err = e
             continue
-    raise BiliError('音频下载失败: %s' % last_err)
+    raise BiliError('流下载失败: %s' % last_err)
 
 
 def safe_name(s) -> str:
@@ -229,6 +253,61 @@ def download_mp3(input, outdir, bitrate='320k', progress_cb=None, log=None):
                 os.unlink(tmp)
         except OSError:
             pass
+    return out, title, owner
+
+
+# ---------------------------------------------------------------------------
+# 下载完整视频 (视频流 + 音频流 -> 合并为 MP4/MKV)
+# ---------------------------------------------------------------------------
+# 清晰度请求值 (实际可用取决于是否登录; 匿名通常最高 1080P)
+_QN_BY_QUALITY = {'high': 120, 'standard': 80, 'small': 64}
+
+
+def download_video(input, outdir, fmt='mp4', quality='standard',
+                   progress_cb=None, log=None):
+    """下载 B 站完整视频 (含声音), 合并输出为 fmt 容器。返回 (out, title, owner)。"""
+    from . import converter
+
+    log = log or (lambda *a: None)
+    kind, vid = parse_input(input)
+    max_qn = _QN_BY_QUALITY.get(quality, 80)
+    # fnval=4048: 取全量 DASH (含高清晰度/杜比/FLAC 音频)
+    info, play = fetch_info(kind, vid, qn=max_qn, fnval=4048)
+    title = info['title']
+    owner = info['owner']
+    vurls, vbest = pick_video(play, max_qn)
+    aurls, _bw = pick_audio(play)
+    os.makedirs(outdir, exist_ok=True)
+    vtmp = os.path.join(outdir, '.~bili_%s.video.m4s' % vid)
+    atmp = os.path.join(outdir, '.~bili_%s.audio.m4s' % vid)
+
+    def vp(done, tot):
+        if progress_cb:
+            progress_cb(done * 0.7, tot)   # 视频流占 70%
+
+    def ap(done, tot):
+        if progress_cb:
+            progress_cb(0.7 + done * 0.3, tot)   # 音频流占 30%
+
+    try:
+        log('下载视频: %s (清晰度 id=%s)' % (title, vbest.get('id')))
+        download_stream(vurls, vtmp, progress_cb=vp)
+        log('下载音频流…')
+        download_stream(aurls, atmp, progress_cb=ap)
+        fmt = (fmt or 'mp4').lower().lstrip('.')
+        out = converter.unique_output_path(outdir, safe_name(title), '.' + fmt)
+        log('合并音视频…')
+        ffmpeg_util.mux_streams(
+            vtmp, atmp, out,
+            tags={'title': title, 'artist': owner, 'album_artist': owner,
+                  'comment': 'bilibili ' + (info.get('bvid') or vid)})
+    finally:
+        for t in (vtmp, atmp):
+            try:
+                if os.path.exists(t):
+                    os.unlink(t)
+            except OSError:
+                pass
     return out, title, owner
 
 

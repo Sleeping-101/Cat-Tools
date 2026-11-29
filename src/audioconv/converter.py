@@ -18,7 +18,7 @@ import shutil
 import traceback
 
 from . import ffmpeg_util, kgg, kgm, kuwo, kugou_cover, ncm, ncmuc, qmc, qqtm, xiami
-from . import media, docs, bili
+from . import media, bili
 
 
 def _norm_exts(exts):
@@ -36,10 +36,6 @@ def _norm_exts(exts):
 VIDEO_EXTS = _norm_exts(getattr(media, 'VIDEO_EXTS', ()))
 M3U8_EXTS = _norm_exts(getattr(media, 'M3U8_EXTS', ()))
 IMAGE_EXTS = _norm_exts(getattr(media, 'IMAGE_EXTS', ()))
-DOC_EXTS = _norm_exts(getattr(docs, 'DOC_EXTS', None)) or {
-    '.pdf', '.docx', '.doc', '.txt', '.md', '.html',
-    '.epub', '.xlsx', '.csv', '.pptx',
-}
 
 DRM_EXTS = set()
 DRM_EXTS.add('.ncm')
@@ -84,12 +80,12 @@ class Settings:
         self.embed_cover = True       # 封面始终嵌入输出 (内置默认, 不提供开关)
         self.theme = 'violet'         # 界面主题色调
         self.animations = True        # 页面切换动效
-        self.category = 'audio'       # 当前分类: audio/video/image/document/bili
+        self.category = 'audio'       # 当前分类: audio/video/image/bili
         self.video_format = 'mp4'     # 视频输出格式
         self.video_quality = 'standard'  # high/standard/small
         self.image_format = 'png'     # 图片输出格式
         self.image_quality = 90       # 图片压缩质量 (1-100)
-        self.doc_format = 'pdf'       # 文档输出格式
+        self.bili_mode = 'video'      # B站下载模式: video=完整视频 / audio=提取音频MP3
 
     def to_dict(self):
         return {k: getattr(self, k) for k in (
@@ -97,7 +93,7 @@ class Settings:
             'kgg_key_file', 'kgmusic_db', 'qq_cookie', 'ekey', 'tmp_dir', 'overwrite',
             'keep_decrypted', 'theme', 'animations',
             'category', 'video_format', 'video_quality',
-            'image_format', 'image_quality', 'doc_format')}
+            'image_format', 'image_quality', 'bili_mode')}
 
     def update(self, d):
         for k, v in (d or {}).items():
@@ -142,10 +138,36 @@ def tags_from_filename(path: str):
     return {'title': stem.strip()}
 
 
+def _effective_drm_ext(path: str):
+    """复合下载扩展名 (xxx.mgg2.flac / xxx.mflac0.flac) 的真实 DRM 扩展名
+    是倒数第二段。仅当外层是通用音频扩展名且内层是 DRM 扩展名时返回内层。"""
+    base = os.path.basename(path)
+    outer = os.path.splitext(base)[1].lower()
+    if outer not in GENERIC_EXTS:
+        return None
+    inner = os.path.splitext(os.path.splitext(base)[0])[1].lower()
+    if inner in DRM_EXTS:
+        return inner
+    return None
+
+
+def _clean_stem(path: str) -> str:
+    """输出文件名 stem: 去掉复合下载扩展名里的 DRM 段 (xxx.mgg2.flac -> xxx)。"""
+    base = os.path.basename(path)
+    stem = os.path.splitext(base)[0]
+    if _effective_drm_ext(path):
+        stem = os.path.splitext(stem)[0]
+    return stem
+
+
 def classify(path: str) -> str:
     if not os.path.exists(path) and bili.is_bili_input(path):
         return 'bili'
     ext = os.path.splitext(path)[1].lower()
+    if ext in GENERIC_EXTS:
+        inner = _effective_drm_ext(path)
+        if inner:
+            ext = inner
     if ext == '.ncm':
         return 'ncm'
     if ext == '.kgg':
@@ -180,8 +202,6 @@ def accepts(path: str, category: str = 'audio') -> bool:
         return ext in (VIDEO_EXTS | M3U8_EXTS)
     if category == 'image':
         return ext in IMAGE_EXTS
-    if category == 'document':
-        return ext in DOC_EXTS
     return classify(path) != 'unknown'
 
 
@@ -202,7 +222,7 @@ class BatchContext:
                     ks.load_key_file(s.kgg_key_file)
                 except Exception:
                     pass
-            db = s.kgmusic_db or kgg.DEFAULT_DB_PATH
+            db = s.kgmusic_db or kgg.default_db_path()
             if os.path.isfile(db):
                 try:
                     ks.load_db(db)
@@ -320,28 +340,27 @@ def _convert_image(path, settings, p):
             'message': '已转换为 %s' % fmt.upper()}
 
 
-def _convert_doc(path, settings, p):
-    stem = os.path.splitext(os.path.basename(path))[0]
-    out_dir = settings.output_dir or os.path.dirname(os.path.abspath(path))
-    os.makedirs(out_dir, exist_ok=True)
-    fmt = (getattr(settings, 'doc_format', 'pdf') or 'pdf').lower()
-    out_path = unique_output_path(out_dir, stem, '.' + fmt, settings.overwrite)
-    p(0.1, '文档转换中')
-    docs.convert_doc(path, out_path, fmt)
-    p(1.0, '完成')
-    return {'input': path, 'output': out_path, 'status': 'ok',
-            'message': '已转换为 %s' % fmt.upper()}
-
-
 def _convert_bili(path, settings, p, log):
     out_dir = settings.output_dir or os.getcwd()
     os.makedirs(out_dir, exist_ok=True)
     p(0.02, '解析B站视频')
-    out, title, owner = bili.download_mp3(
-        path, out_dir, bitrate=settings.bitrate,
-        progress_cb=_progress_adapter(p, 0.02, 0.98, '下载中'), log=log)
+    mode = getattr(settings, 'bili_mode', 'video')
+    if mode == 'audio':
+        out, title, owner = bili.download_mp3(
+            path, out_dir, bitrate=settings.bitrate,
+            progress_cb=_progress_adapter(p, 0.02, 0.98, '下载中'), log=log)
+        done_msg = '已下载为 MP3'
+    else:
+        fmt = (getattr(settings, 'video_format', 'mp4') or 'mp4').lower()
+        if fmt == 'mp3':   # B站完整视频不支持纯音频容器, 回退 MP4
+            fmt = 'mp4'
+        out, title, owner = bili.download_video(
+            path, out_dir, fmt=fmt,
+            quality=getattr(settings, 'video_quality', 'standard'),
+            progress_cb=_progress_adapter(p, 0.02, 0.98, '下载中'), log=log)
+        done_msg = '已下载为 %s' % fmt.upper()
     p(1.0, '完成')
-    msg = '已下载为 MP3'
+    msg = done_msg
     if title:
         msg = '已下载: %s' % title
         if owner:
@@ -377,13 +396,10 @@ def convert_file(path: str, settings: Settings, ctx: BatchContext = None,
         cat = getattr(settings, 'category', 'audio')
         if os.path.exists(path):
             mk = media.media_kind(path)
-            ext = os.path.splitext(path)[1].lower()
             if mk == 'image' and cat == 'image':
                 return _convert_image(path, settings, p)
             if mk in ('video', 'm3u8') and cat == 'video':
                 return _convert_video(path, settings, p)
-            if ext in DOC_EXTS and cat == 'document':
-                return _convert_doc(path, settings, p)
         if not os.path.isfile(path):
             return {'input': path, 'output': None, 'status': 'error',
                     'message': '文件不存在'}
@@ -395,7 +411,7 @@ def convert_file(path: str, settings: Settings, ctx: BatchContext = None,
             return {'input': path, 'output': None, 'status': 'error',
                     'message': '.uc! 分块缓存暂不支持 (请使用完整的 .uc 文件)'}
 
-        stem = os.path.splitext(os.path.basename(path))[0]
+        stem = _clean_stem(path)
         out_dir = settings.output_dir or os.path.dirname(os.path.abspath(path))
         os.makedirs(out_dir, exist_ok=True)
         keep_fmt = (settings.output_format == 'keep')
@@ -516,7 +532,7 @@ def convert_file(path: str, settings: Settings, ctx: BatchContext = None,
                 'message': '解密 %s -> MP3 完成' % raw_fmt}
     except (kgg.KggError, kgm.KgmError, ncm.NcmError, qmc.QmcError,
             kuwo.KwmError, ncmuc.UcError, xiami.XiamiError, qqtm.TmError,
-            ffmpeg_util.FfmpegError, media.MediaError, docs.DocError,
+            ffmpeg_util.FfmpegError, media.MediaError,
             bili.BiliError, ConvertError) as e:
         return {'input': path, 'output': None, 'status': 'error', 'message': str(e)}
     except Exception as e:

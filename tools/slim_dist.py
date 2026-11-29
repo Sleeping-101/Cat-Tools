@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-r"""打包后精简: 删除 pymupdf 冗余 (layout/onnx 模型、mupdf-devel), UPX 压缩大二进制。
+r"""打包后精简: UPX 压缩大二进制 (numpy openblas 等), 去重根目录 DLL 副本。
 
+文档转换功能已移除, 包内不再含 pymupdf/docx/pptx/openpyxl。
 用法: python tools\slim_dist.py [dist应用目录]
 默认目录: <项目>\dist\Cat Tools
 """
@@ -13,9 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 UPX = os.path.join(HERE, 'upx.exe')
 
+# 防御性清理: 若旧依赖残留则删除 (新 spec 已 excludes, 通常不存在)。
 REMOVE_DIRS = [
-    os.path.join('_internal', 'pymupdf', 'layout'),
-    os.path.join('_internal', 'pymupdf', 'mupdf-devel'),
+    os.path.join('_internal', 'pymupdf'),
+    os.path.join('_internal', 'docx'),
+    os.path.join('_internal', 'pptx'),
+    os.path.join('_internal', 'openpyxl'),
 ]
 
 
@@ -38,14 +42,8 @@ def main():
             shutil.rmtree(p)
             print('删除 %-40s %.1f MB' % (rel, mb(n)))
 
-    # 大二进制 UPX 压缩 (包内 + 根目录副本)
+    # UPX 压缩 numpy 的 openblas 大 dll (包内 numpy.libs + 根目录副本)。
     targets = []
-    for rel in (os.path.join('pymupdf', 'mupdfcpp64.dll'),
-                os.path.join('pymupdf', '_mupdf.pyd'),
-                'mupdfcpp64.dll'):
-        p = os.path.join(internal, rel)
-        if os.path.isfile(p):
-            targets.append(p)
     for dp, _, fns in os.walk(internal):
         for f in fns:
             if f.startswith('libscipy_openblas') and f.endswith('.dll'):
@@ -62,18 +60,15 @@ def main():
         if not ok:
             print(r.stdout, r.stderr)
 
-    # 去重: 根目录 DLL 副本与 pymupdf/、numpy.libs/ 内重复。
-    # _mupdf.pyd 从自身目录加载 dll, numpy 经 delvewheel 全路径加载 numpy.libs, 根副本无用 (已验证启动)。
-    pairs = [('mupdfcpp64.dll', os.path.join('pymupdf', 'mupdfcpp64.dll'))]
+    # 去重: 根目录 openblas 副本与 numpy.libs/ 内重复 (numpy 经 delvewheel 全路径加载)。
     for f in os.listdir(internal):
         if f.startswith('libscipy_openblas') and f.endswith('.dll'):
-            pairs.append((f, os.path.join('numpy.libs', f)))
-    for rel, keep in pairs:
-        root = os.path.join(internal, rel)
-        if os.path.isfile(root) and os.path.isfile(os.path.join(internal, keep)):
-            n = os.path.getsize(root)
-            os.remove(root)
-            print('去重 %-40s %.1f MB' % (rel, mb(n)))
+            root = os.path.join(internal, f)
+            keep = os.path.join(internal, 'numpy.libs', f)
+            if os.path.isfile(root) and os.path.isfile(keep):
+                n = os.path.getsize(root)
+                os.remove(root)
+                print('去重 %-40s %.1f MB' % (f, mb(n)))
 
     total = sum(os.path.getsize(os.path.join(dp, f))
                 for dp, _, fns in os.walk(app) for f in fns)

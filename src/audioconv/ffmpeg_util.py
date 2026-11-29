@@ -259,3 +259,51 @@ def validate_audio(path: str) -> bool:
     p = _popen([ff, '-v', 'error', '-i', path, '-f', 'null', '-'])
     _, err = p.communicate()
     return p.returncode == 0 and not err.strip()
+
+
+def mux_streams(video_path: str, audio_path: str, output_path: str,
+                tags=None, progress_cb=None, total_seconds=None):
+    """不重编码合并视频流 + 音频流 (B站 DASH m4s) 到 output_path。
+
+    -c copy 直接封装; MP4 加 faststart。失败抛 FfmpegError(含 stderr 尾部)。
+    """
+    ff = get_ffmpeg()
+    cmd = [ff, '-hide_banner', '-y', '-v', 'error', '-stats',
+           '-i', video_path, '-i', audio_path,
+           '-map', '0:v:0', '-map', '1:a:0',
+           '-c', 'copy', '-shortest']
+    ext = os.path.splitext(output_path)[1].lower()
+    if ext in ('.mp4', '.m4v', '.mov'):
+        cmd += ['-movflags', '+faststart']
+    cmd += _metadata_args(tags)
+    cmd += [output_path]
+    if total_seconds is None:
+        total_seconds = probe_duration_seconds(video_path)
+    p = _popen(cmd)
+    err_chunks = []
+    try:
+        for raw in iter(p.stderr.readline, b''):
+            line = raw.decode('utf-8', errors='replace')
+            err_chunks.append(line)
+            if len(err_chunks) > 200:
+                del err_chunks[:100]
+            if progress_cb and total_seconds:
+                m = _TIME_RE.search(line)
+                if m:
+                    done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                    try:
+                        progress_cb(min(done, total_seconds), total_seconds)
+                    except Exception:
+                        pass
+    finally:
+        p.stderr.close()
+        rc = p.wait()
+    if rc != 0:
+        tail = ''.join(err_chunks)[-800:]
+        try:
+            if os.path.exists(output_path):
+                os.unlink(output_path)
+        except OSError:
+            pass
+        raise FfmpegError('音视频合并失败 (exit=%d): %s' % (rc, tail.strip()))
+    return output_path

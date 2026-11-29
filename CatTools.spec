@@ -2,30 +2,21 @@
 # PyInstaller 打包配置（onedir）: pyinstaller --noconfirm --clean CatTools.spec
 # 产物 dist\Cat Tools\；打包后请把 ffmpeg.exe 复制到主程序同目录，
 # 并可运行 tools\slim_dist.py 做精简压缩（UPX + DLL 去重）。
-# 依赖见 requirements.txt（pip install -r requirements.txt）。
+# 依赖见 requirements.txt（numpy / pycryptodome / Pillow / windnd）。
+# 文档转换功能已移除，不再打包 pymupdf / python-docx / python-pptx / openpyxl。
 
 from PyInstaller.utils.hooks import collect_all
 
-_pymupdf = collect_all('pymupdf')
-_docx = collect_all('docx')
-_pptx = collect_all('pptx')
-_openpyxl = collect_all('openpyxl')
+# windnd 携带原生 DLL，显式收集确保拖放功能可用。
+_windnd = collect_all('windnd')
 
 _datas = [('app_icon.png', '.'), ('app_icon.ico', '.')]
 _binaries = []
 _hidden = []
-for _d, _b, _h in (_pymupdf, _docx, _pptx, _openpyxl):
+for _d, _b, _h in (_windnd,):
     _datas += _d
     _binaries += _b
     _hidden += _h
-
-
-def _slim(toc):
-    # 去掉 PyMuPDF 的布局分析引擎与开发头文件（本程序用不到，体积大头）
-    return [t for t in toc
-            if 'pymupdf/layout/' not in t[0].replace('\\', '/')
-            and 'pymupdf/mupdf-devel/' not in t[0].replace('\\', '/')]
-
 
 a = Analysis(
     ['app.py'],
@@ -36,13 +27,17 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['imageio_ffmpeg', 'pymupdf.layout', 'pymupdf4llm',
-              'onnxruntime', 'scipy', 'pandas', 'unittest', 'pydoc', 'doctest'],
+    excludes=['imageio_ffmpeg', 'pymupdf', 'pymupdf.layout', 'pymupdf4llm',
+              'docx', 'pptx', 'openpyxl',
+              'onnxruntime', 'scipy', 'pandas', 'unittest', 'pydoc', 'doctest',
+              # pywin32 家族: 本程序用 ctypes (DWM/windnd), 不需要; 且 vendor 内
+              # pywin32 不完整 (缺 pywintypes), 其 PyInstaller hook 会报错。
+              'win32com', 'win32comext', 'pythoncom', 'pywintypes',
+              'win32api', 'win32gui', 'win32con', 'win32ctypes', 'isapi',
+              'win32com.client', 'win32com.server', 'pythonwin'],
     noarchive=False,
     optimize=0,
 )
-a.datas = _slim(a.datas)
-a.binaries = _slim(a.binaries)
 pyz = PYZ(a.pure)
 
 exe = EXE(

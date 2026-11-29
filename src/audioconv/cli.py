@@ -59,7 +59,7 @@ def main(argv=None):
                     help='保持原始格式输出 (flac/ogg/wav/m4a...), 不转 MP3')
     ap.add_argument('--kgg-key', default='', help='kgg.key 密钥文件路径')
     ap.add_argument('--kgmusic-db', default='',
-                    help='酷狗 KGMusicV3.db 路径 (默认自动查找 %%APPDATA%%\\KuGou8)')
+                    help='酷狗 KGMusicV3.db 路径 (默认: 优先程序同目录, 其次 %%APPDATA%%\\KuGou8)')
     ap.add_argument('--cookie', default='', help='QQ 音乐 VIP Cookie (musicex 文件需要)')
     ap.add_argument('--ekey', default='', help='QMCv2 手动 ekey (所有 v2 文件共用, 慎用)')
     ap.add_argument('--tmp-dir', default='', help='解密临时目录 (默认输出目录)')
@@ -69,11 +69,14 @@ def main(argv=None):
                     help='保留解密出的原始音频文件')
     ap.add_argument('--overwrite', action='store_true', help='覆盖已存在的输出文件')
     ap.add_argument('--category', default='audio',
-                    choices=['audio', 'video', 'image', 'document', 'bili'],
+                    choices=['audio', 'video', 'image', 'bili'],
                     help='转换分类 (默认 audio)')
     ap.add_argument('--video-format', default='mp4', help='视频输出格式 (默认 mp4)')
+    ap.add_argument('--video-quality', default='standard',
+                    choices=['high', 'standard', 'small'], help='视频质量 (默认 standard)')
     ap.add_argument('--image-format', default='png', help='图片输出格式 (默认 png)')
-    ap.add_argument('--doc-format', default='pdf', help='文档输出格式 (默认 pdf)')
+    ap.add_argument('--bili-mode', default='video', choices=['video', 'audio'],
+                    help='B站下载模式: video=完整视频 / audio=提取音频MP3 (默认 video)')
     ap.add_argument('-r', '--recursive', action='store_true', default=True)
     ap.add_argument('--version', action='version', version='Cat Tools ' + __version__)
     args = ap.parse_args(argv)
@@ -96,8 +99,9 @@ def main(argv=None):
     s.overwrite = args.overwrite
     s.category = args.category
     s.video_format = args.video_format
+    s.video_quality = args.video_quality
     s.image_format = args.image_format
-    s.doc_format = args.doc_format
+    s.bili_mode = args.bili_mode
 
     files = collect_files(args.inputs, category=s.category)
     if not files:

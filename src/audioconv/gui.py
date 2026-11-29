@@ -155,7 +155,7 @@ KIND_LABEL = {
     'xiami': '虾米 XM', 'tm_raw': 'QQ音乐 TM', 'tm_m4a': 'QQ音乐 TM',
     'qmc': 'QQ音乐 QMC', 'generic': '通用音频', 'unknown': '不支持',
     'video': '视频', 'm3u8': 'M3U8 流', 'image': '图片',
-    'document': '文档', 'bili': 'B站视频',
+    'bili': 'B站视频',
 }
 
 # 分类栏: (settings.category, 图标名, 显示名)
@@ -163,7 +163,6 @@ CATEGORIES = [
     ('audio', 'audio', '音频'),
     ('video', 'video', '视频'),
     ('image', 'image', '图片'),
-    ('document', 'document', '文档'),
     ('bili', 'bili', 'B站'),
 ]
 CAT_LABEL = {k: label for k, _icon, label in CATEGORIES}
@@ -194,13 +193,14 @@ IFMT_TO_DISP = {v: k for k, v in IFMT_TO_INT.items()}
 IQ_DISP = ['90', '75', '60']
 IQ_TO_INT = {'90': 90, '75': 75, '60': 60}
 IQ_TO_DISP = {v: k for k, v in IQ_TO_INT.items()}
-DFMT_DISP = ['PDF', 'DOCX', 'TXT', 'MD', 'HTML', 'XLSX', 'CSV']
-DFMT_TO_INT = {f: f.lower() for f in DFMT_DISP}
-DFMT_TO_DISP = {v: k for k, v in DFMT_TO_INT.items()}
+BMODE_DISP = ['下载视频', '提取音频 MP3']
+BMODE_TO_INT = {'下载视频': 'video', '提取音频 MP3': 'audio'}
+BMODE_TO_DISP = {v: k for k, v in BMODE_TO_INT.items()}
 
 TIPS = {
     'kgmusic_db': '酷狗密钥库 KGMusicV3.db，KGG 解密必需。\n'
-                  '留空 = 自动使用 %APPDATA%\\KuGou8\\KGMusicV3.db。',
+                  '留空 = 自动使用程序同目录的 KGMusicV3.db (随程序携带)，\n'
+                  '没有时再用 %APPDATA%\\KuGou8\\KGMusicV3.db。',
     'kgg_key_file': '可选密钥清单，每行一个 "id$ekey"，与密钥库合并使用。\n一般留空即可。',
     'qq_cookie': '多数文件密钥内嵌，可直接转换。\n'
                  '新加密 (musicex) 需粘贴 QQ 音乐 VIP Cookie 在线取密钥：\n'
@@ -218,12 +218,13 @@ TIPS = {
     'theme': '界面主题色，选择后立即生效并记住 (标题栏同步变色)。',
     'animations': '页面切换滑动动效。关闭后更省资源。',
     'bili_input': '粘贴B站视频链接 (bilibili.com/video/… 或 b23.tv 短链)，\n'
-                  '也可直接输入 BV 号 / av 号。下载后提取音频为 MP3。',
+                  '也可直接输入 BV 号 / av 号。可下载完整视频或仅提取音频。',
+    'bili_mode': '下载视频 = 含声音的完整视频 (MP4/MKV)；\n'
+                 '提取音频 MP3 = 仅声音。匿名通常最高 1080P，登录可更高。',
     'video_format': '视频输出容器格式。GIF 输出动图；MP3 仅提取音频。',
     'video_quality': '高 = 画质优先；标准 = 均衡；小体积 = 更低码率。',
     'image_format': '图片输出格式。JPG 适合照片，PNG 无损，WEBP 体积更小。',
     'image_quality': 'JPG/WEBP 压缩质量 (1-100)，越高越清晰、文件越大。',
-    'doc_format': '文档输出格式，按目标格式自动选择转换引擎。',
 }
 
 
@@ -476,19 +477,6 @@ def _icon_pil(name, color, size=16):
         d.polygon([(cx - 5.5 * u, cy + 3.8 * u), (cx - 1.5 * u, cy - 1.2 * u),
                    (cx + 1.0 * u, cy + 1.6 * u), (cx + 2.8 * u, cy - 0.2 * u),
                    (cx + 5.5 * u, cy + 3.8 * u)], fill=c)
-    elif name == 'document':
-        # 折角页 + 文字线
-        d.line([(cx - 4.5 * u, cy - 6 * u), (cx + 1.5 * u, cy - 6 * u),
-                (cx + 4.5 * u, cy - 3 * u), (cx + 4.5 * u, cy + 6 * u),
-                (cx - 4.5 * u, cy + 6 * u), (cx - 4.5 * u, cy - 6 * u)],
-               fill=c, width=max(2, int(1.5 * _SS)), joint='curve')
-        d.line([(cx + 1.5 * u, cy - 6 * u), (cx + 1.5 * u, cy - 3 * u),
-                (cx + 4.5 * u, cy - 3 * u)],
-               fill=c, width=max(2, int(1.2 * _SS)))
-        d.line([cx - 2.5 * u, cy - 0.5 * u, cx + 2.5 * u, cy - 0.5 * u],
-               fill=c, width=int(1.2 * _SS))
-        d.line([cx - 2.5 * u, cy + 2 * u, cx + 2.5 * u, cy + 2 * u],
-               fill=c, width=int(1.2 * _SS))
     elif name == 'bili':
         # 小电视: 天线 + 圆角机身 + 播放三角
         d.line([cx - 3 * u, cy - 6.5 * u, cx - 1 * u, cy - 4 * u],
@@ -1659,7 +1647,7 @@ class App(tk.Tk):
                 cv.coords(it[tag + '_txt'], cx, h / 2.0)
             bx -= wc_step
 
-    # ---- 左侧分类栏 (音频 / 视频 / 图片 / 文档 / B站) ----
+    # ---- 左侧分类栏 (音频 / 视频 / 图片 / B站) ----
     def _build_catbar(self):
         bar = self.catbar
         for w in list(bar.winfo_children()):
@@ -2655,7 +2643,7 @@ class App(tk.Tk):
                      'var_sr', 'var_sr_box', 'var_out', 'var_copy',
                      'var_vfmt', 'var_vfmt_box', 'var_vq', 'var_vq_box',
                      'var_ifmt', 'var_ifmt_box', 'var_iq', 'var_iq_box',
-                     'var_dfmt', 'var_dfmt_box', 'var_bili_input'):
+                     'var_bmode', 'var_bmode_box', 'var_bili_input'):
             if hasattr(self, name):
                 try:
                     delattr(self, name)
@@ -2666,8 +2654,6 @@ class App(tk.Tk):
             return self._build_options_video(rbody)
         if cat == 'image':
             return self._build_options_image(rbody)
-        if cat == 'document':
-            return self._build_options_document(rbody)
         if cat == 'bili':
             return self._build_options_bili(rbody)
         return self._build_options_audio(rbody)
@@ -2746,18 +2732,8 @@ class App(tk.Tk):
 
         self._options_outdir(rbody)
 
-    def _build_options_document(self, rbody):
-        s = self.settings
-        self._opt_lbl(rbody, '输出格式', 'doc_format').pack(anchor='w', pady=(0, XS))
-        dfmt = getattr(s, 'doc_format', 'pdf')
-        self.var_dfmt = tk.StringVar(value=dfmt if dfmt in DFMT_TO_DISP else 'pdf')
-        self.var_dfmt_box = tk.StringVar(value=DFMT_TO_DISP.get(self.var_dfmt.get(), 'PDF'))
-        ttk.Combobox(rbody, textvariable=self.var_dfmt_box, values=DFMT_DISP,
-                     state='readonly').pack(fill='x', pady=(0, MD))
-        self._link(self.var_dfmt_box, self.var_dfmt, DFMT_TO_INT, DFMT_TO_DISP)
-        self._options_outdir(rbody)
-
     def _build_options_bili(self, rbody):
+        s = self.settings
         self._opt_lbl(rbody, 'B站视频链接 / BV号', 'bili_input').pack(anchor='w', pady=(0, XS))
         self.var_bili_input = tk.StringVar()
         ttk.Entry(rbody, textvariable=self.var_bili_input).pack(fill='x', pady=(0, SM))
@@ -2765,9 +2741,36 @@ class App(tk.Tk):
                    command=self._add_bili).pack(fill='x', pady=(0, SM))
         tk.Label(rbody,
                  text='支持 bilibili.com 视频链接、b23.tv 短链、BV/av 号；\n'
-                      '下载视频后提取音频为 MP3。',
+                      '可下载完整视频 (含声音) 或仅提取音频 MP3。',
                  bg=CARD, fg=SUB, font=SMALL, justify='left', anchor='w',
                  wraplength=280).pack(fill='x', pady=(0, MD))
+
+        self._opt_lbl(rbody, '下载模式', 'bili_mode').pack(anchor='w', pady=(0, XS))
+        bm = getattr(s, 'bili_mode', 'video')
+        self.var_bmode = tk.StringVar(value=bm if bm in BMODE_TO_DISP else 'video')
+        self.var_bmode_box = tk.StringVar(value=BMODE_TO_DISP.get(self.var_bmode.get(), '下载视频'))
+        ttk.Combobox(rbody, textvariable=self.var_bmode_box, values=BMODE_DISP,
+                     state='readonly').pack(fill='x', pady=(0, MD))
+        self._link(self.var_bmode_box, self.var_bmode, BMODE_TO_INT, BMODE_TO_DISP)
+
+        self._opt_lbl(rbody, '视频格式 (下载视频)', 'video_format').pack(anchor='w', pady=(0, XS))
+        vfmt = getattr(s, 'video_format', 'mp4')
+        if vfmt == 'mp3':
+            vfmt = 'mp4'
+        self.var_vfmt = tk.StringVar(value=vfmt if vfmt in VFMT_TO_DISP else 'mp4')
+        self.var_vfmt_box = tk.StringVar(value=VFMT_TO_DISP.get(self.var_vfmt.get(), 'MP4'))
+        ttk.Combobox(rbody, textvariable=self.var_vfmt_box, values=VFMT_DISP,
+                     state='readonly').pack(fill='x', pady=(0, MD))
+        self._link(self.var_vfmt_box, self.var_vfmt, VFMT_TO_INT, VFMT_TO_DISP)
+
+        self._opt_lbl(rbody, '视频质量 (下载视频)', 'video_quality').pack(anchor='w', pady=(0, XS))
+        vq = getattr(s, 'video_quality', 'standard')
+        self.var_vq = tk.StringVar(value=vq if vq in VQ_TO_DISP else 'standard')
+        self.var_vq_box = tk.StringVar(value=VQ_TO_DISP.get(self.var_vq.get(), '标准'))
+        ttk.Combobox(rbody, textvariable=self.var_vq_box, values=VQ_DISP,
+                     state='readonly').pack(fill='x', pady=(0, MD))
+        self._link(self.var_vq_box, self.var_vq, VQ_TO_INT, VQ_TO_DISP)
+
         self._options_bitrate(rbody)
         self._options_outdir(rbody)
 
@@ -2876,9 +2879,10 @@ class App(tk.Tk):
         hsb = ttk.Scrollbar(table, orient='horizontal',
                             command=self.tree.xview)
         self.tree.configure(xscrollcommand=hsb.set)
+        # 先放滚动条再放表格, 避免垂直滚动条压住最后一列
         hsb.pack(side='bottom', fill='x')
-        self.tree.pack(side='left', fill='both', expand=True)
         vsb.pack(side='right', fill='y')
+        self.tree.pack(side='left', fill='both', expand=True)
         self.tree.bind('<Configure>',
                        lambda e: self._schedule('tree', self._adapt_tree_columns))
         self.tree.tag_configure('ok', foreground=OK_GREEN)
@@ -2921,7 +2925,7 @@ class App(tk.Tk):
         self._fmt_scroll = sf
         host = sf.inner
         page_header(host, '支持的格式',
-                    '音频 / 视频 / 图片 / 文档 / B站 五分类，按扩展名自动识别。')
+                    '音频 / 视频 / 图片 / B站 四分类，按扩展名自动识别。')
         tcard, tbody = card(host)
         tcard.pack(fill='both', expand=True, padx=LG, pady=(SM, SM))
         cols = ('hint', 'group', 'inputs', 'output')
@@ -2929,16 +2933,17 @@ class App(tk.Tk):
         for c, t, w, anchor, stretch, minw in (
                 ('hint', '?', 34, 'center', False, 30),
                 ('group', '平台 / 类型', 150, 'w', False, 120),
-                ('inputs', '转换前的格式（输入）', 560, 'w', True, 420),
-                ('output', '转换后的格式（输出）', 200, 'w', True, 160)):
+                ('inputs', '输入格式', 400, 'w', True, 280),
+                ('output', '输出格式', 196, 'w', True, 170)):
             tv.heading(c, text=t)
             tv.column(c, width=w, anchor=anchor, stretch=stretch, minwidth=minw)
         vsb = ttk.Scrollbar(tbody, orient='vertical', command=tv.yview)
         hsb = ttk.Scrollbar(tbody, orient='horizontal', command=tv.xview)
         tv.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        # 先把滚动条放好, 再放 Treeview; 否则 vsb 会压在最后一列文字上
         hsb.pack(side='bottom', fill='x')
-        tv.pack(side='left', fill='both', expand=True)
         vsb.pack(side='right', fill='y')
+        tv.pack(side='left', fill='both', expand=True)
         tv.tag_configure('odd', background='#FAFBFE')
         tv.tag_configure('sec', background=MUTED, foreground=HEAD,
                          font=(FONT, 9, 'bold'))
@@ -2964,34 +2969,27 @@ class App(tk.Tk):
             '提取音频': ('提取音频\n视频文件 → MP3\nB站视频 → MP3'),
             '图片互转': ('图片互转\n'
                      + ' '.join(sorted(converter.IMAGE_EXTS))),
-            '文档互转': ('文档互转\n'
-                     + ' '.join(sorted(converter.DOC_EXTS))),
             'B站视频': ('B站视频\nbilibili.com/video/BV…\nb23.tv 短链\n'
-                     'BV 号 / av 号'),
+                     'BV 号 / av 号\n下载完整视频 (MP4/MKV) 或提取音频 MP3'),
         }
-        vid_exts = ' '.join(sorted(converter.VIDEO_EXTS))
-        m3u8_exts = ' '.join(sorted(converter.M3U8_EXTS))
-        img_exts = ' '.join(sorted(converter.IMAGE_EXTS))
-        doc_exts = ' '.join(sorted(converter.DOC_EXTS))
+        # 表格只放精简摘要, 完整扩展名清单在鼠标悬停最左侧 "?" 时弹出,
+        # 避免列宽超出可视区导致文字被截断/盖住。
         rows = [
             ('sec', '── 音频 ──'),
-            ('酷狗音乐', '.kgg .kgm .kgma 等', 'MP3 / 原始格式'),
-            ('QQ 音乐', '.mflac .mgg .mflac0 .mgg1 .qmc0 .qmcflac .qmcogg 等',
-             'MP3 / 原始格式'),
-            ('网易云音乐', '.ncm .uc 等', 'MP3 / 原始格式'),
-            ('其他', '.kwm（酷我） .xm（虾米） 等', 'MP3 / 原始格式'),
-            ('通用音频', '.mp3 .flac .wav .ogg .m4a .aac .wma 等',
-             'MP3（保持原始格式时原样复制）'),
+            ('酷狗音乐', '.kgg .kgm .kgma 等', 'MP3 / 原格式'),
+            ('QQ 音乐', '.mflac .mgg .mflac0 .mgg1 .qmc0 .qmcflac 等',
+             'MP3 / 原格式'),
+            ('网易云音乐', '.ncm .uc 等', 'MP3 / 原格式'),
+            ('其他', '.kwm（酷我） .xm（虾米）', 'MP3 / 原格式'),
+            ('通用音频', '.mp3 .flac .wav .ogg .m4a .aac 等', 'MP3 / 原样复制'),
             ('sec', '── 视频 ──'),
-            ('视频互转', vid_exts, 'MP4 / MKV / AVI / MOV / WEBM / GIF / MP3'),
-            ('M3U8 流', m3u8_exts + '（本地 / 远程播放列表）', 'MP4 / MKV / MP3'),
+            ('视频互转', '.mp4 .mkv .mov .avi .flv .webm 等', 'MP4 / MKV / AVI'),
+            ('M3U8 流', '.m3u .m3u8（本地 / 远程）', 'MP4 / MKV / MP3'),
             ('提取音频', '视频文件 / B站视频', 'MP3'),
             ('sec', '── 图片 ──'),
-            ('图片互转', img_exts, 'PNG / JPG / WEBP / BMP / GIF / TIFF / ICO'),
-            ('sec', '── 文档 ──'),
-            ('文档互转', doc_exts, 'PDF / DOCX / TXT / MD / HTML / XLSX / CSV'),
+            ('图片互转', '.png .jpg .webp .bmp .gif 等', 'PNG / JPG / WEBP'),
             ('sec', '── B站 ──'),
-            ('B站视频', 'bilibili.com 链接 / b23.tv 短链 / BV号', 'MP3'),
+            ('B站视频', 'bilibili.com / b23.tv / BV号', 'MP4 / MKV / MP3'),
         ]
         for i, row in enumerate(rows):
             if row[0] == 'sec':
@@ -3212,8 +3210,8 @@ class App(tk.Tk):
         ac, ab = card(body, '介绍')
         ac.pack(fill='x', pady=(0, 14))
         intro = tk.Label(ab, text='自动解密网易云 / 酷狗 / QQ / 酷我 / 虾米加密音频；'
-                                  '音频 / 视频 / 图片 / 文档（PDF / Word / Excel 等）一站式互转，'
-                                  '支持 M3U8 流与 B站视频提取音频。',
+                                  '音频 / 视频 / 图片一站式互转，'
+                                  '支持 M3U8 流与 B站视频下载 (完整视频或提取音频)。',
                          bg=CARD, fg=TEXT,
                          font=BODY, justify='left', anchor='w')
         intro.pack(fill='x', anchor='w')
@@ -3252,11 +3250,23 @@ class App(tk.Tk):
         # 默认输出目录: 程序目录下的 download (未设置或清空时生效)
         if not getattr(self.settings, 'output_dir', ''):
             self.settings.output_dir = converter.default_output_dir()
+        # 默认密钥库: 程序同目录 KGMusicV3.db (未设置时生效, 随程序位置走)
+        if not getattr(self.settings, 'kgmusic_db', ''):
+            db = converter.kgg.default_db_path()
+            if os.path.isfile(db):
+                self.settings.kgmusic_db = db
 
     def _save_settings(self):
         try:
+            d = self.settings.to_dict()
+            # 默认路径不写入绝对路径: 留空, 换电脑/移动目录后自动跟随程序位置;
+            # 只有用户改过的自定义路径才持久化。
+            if d.get('output_dir') == converter.default_output_dir():
+                d['output_dir'] = ''
+            if d.get('kgmusic_db') and d['kgmusic_db'] == converter.kgg.default_db_path():
+                d['kgmusic_db'] = ''
             with open(settings_path(), 'w', encoding='utf-8') as f:
-                json.dump(self.settings.to_dict(), f, ensure_ascii=False, indent=1)
+                json.dump(d, f, ensure_ascii=False, indent=1)
         except Exception:
             pass
 
@@ -3282,10 +3292,13 @@ class App(tk.Tk):
                     s.image_quality = int(self.var_iq.get())
                 except (TypeError, ValueError, tk.TclError):
                     pass
-        elif cat == 'document':
-            if hasattr(self, 'var_dfmt'):
-                s.doc_format = self.var_dfmt.get()
         elif cat == 'bili':
+            if hasattr(self, 'var_bmode'):
+                s.bili_mode = self.var_bmode.get()
+            if hasattr(self, 'var_vfmt'):
+                s.video_format = self.var_vfmt.get()
+            if hasattr(self, 'var_vq'):
+                s.video_quality = self.var_vq.get()
             if hasattr(self, 'var_br'):
                 s.bitrate = self.var_br.get().strip()
         else:
@@ -3396,10 +3409,6 @@ class App(tk.Tk):
             exts = sorted(converter.IMAGE_EXTS)
             return [('图片文件', ' '.join('*' + e for e in exts)),
                     ('所有文件', '*.*')]
-        if cat == 'document':
-            exts = sorted(converter.DOC_EXTS)
-            return [('文档文件', ' '.join('*' + e for e in exts)),
-                    ('所有文件', '*.*')]
         return ADD_FILETYPES
 
     def _add_bili(self, text=None):
@@ -3486,8 +3495,6 @@ class App(tk.Tk):
             mk = media.media_kind(path)
             if mk:
                 kind = mk
-            elif os.path.splitext(path)[1].lower() in converter.DOC_EXTS:
-                kind = 'document'
         label = KIND_LABEL.get(kind, '?')
         self.tree.insert('', 'end',
                          values=(os.path.basename(path), label, '等待', '', path))

@@ -48,6 +48,16 @@ DEFAULT_DB_PATH = os.path.join(
     os.environ.get('APPDATA', ''), 'KuGou8', 'KGMusicV3.db')
 
 
+def default_db_path() -> str:
+    """默认密钥库: 优先程序同目录 KGMusicV3.db (随程序位置走, 换电脑不变),
+    不存在时回退酷狗客户端 %APPDATA%\\KuGou8\\KGMusicV3.db。"""
+    from .ffmpeg_util import app_dir
+    local = os.path.join(app_dir(), 'KGMusicV3.db')
+    if os.path.isfile(local):
+        return local
+    return DEFAULT_DB_PATH
+
+
 class KggError(Exception):
     pass
 
@@ -321,10 +331,11 @@ class KeyStore:
     _temp_db = None
 
     def load_defaults(self) -> None:
-        """自动加载默认位置的 KGMusicV3.db。"""
-        if os.path.isfile(DEFAULT_DB_PATH):
+        """自动加载默认位置的 KGMusicV3.db (优先程序同目录, 其次 APPDATA)。"""
+        path = default_db_path()
+        if os.path.isfile(path):
             try:
-                self.load_db(DEFAULT_DB_PATH)
+                self.load_db(path)
             except Exception:
                 pass
 
@@ -376,7 +387,7 @@ def decrypt_file(input_path: str, output_path: str, keystore: KeyStore,
             total = len(keystore)
             if total == 0:
                 raise KggError('未导入任何 KGG 密钥: 请确认酷狗密钥库 KGMusicV3.db 存在'
-                               ' (默认 %s), 或在设置中导入 kgg.key / KGMusicV3.db' % DEFAULT_DB_PATH)
+                               ' (默认 %s), 或在设置中导入 kgg.key / KGMusicV3.db' % default_db_path())
             raise KggError('缺少该文件的 KGG 密钥 (id=%s)。请在酷狗客户端播放一次该歌曲后重试。' % hdr.key_id)
 
         v1_key = unwrap_ekey(encoded)
