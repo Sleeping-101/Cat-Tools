@@ -123,9 +123,7 @@ pyinstaller CatTools.spec
 
 更多细节见 [使用说明.txt](使用说明.txt) 与 [酷狗网易云QQ转格式教程.txt](酷狗网易云QQ转格式教程.txt)。
 
-## 致谢
 
-解密算法基于 [unlock-music](https://github.com/unlock-music/unlock-music) 与 [OpenConverter](https://github.com/nailong-hub/OpenConverter) 的公开研究，本仓库为其 Python 实现；转码使用 [FFmpeg](https://ffmpeg.org/)；窗口内拖拽基于 [windnd](https://github.com/pynickle/windnd)（Windows `WM_DROPFILES`）。
 
 ## 免责声明
 
