@@ -120,8 +120,3 @@ Cat Tools — 使用说明   版本 V1.0   作者 Sleeping
   · 杀毒误报：PyInstaller 打包程序常见现象，添加信任即可。
   · 输出重名：未开「覆盖」时自动改名，如「歌名 (2).mp3」。
 
-【技术说明】
-  解密基于 unlock-music / OpenConverter 公开研究，纯离线
-  （仅 QQ musicex / STag 在线取密钥）；转码用同目录 ffmpeg.exe；
-  B站下载经 view/playurl API 取 DASH 音视频流后由 ffmpeg 合并；
-  窗口内拖拽基于 Windows WM_DROPFILES（windnd）。
